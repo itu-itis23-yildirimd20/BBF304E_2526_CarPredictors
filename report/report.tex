@@ -36,7 +36,7 @@
 
 %------------------------------------------------------------------
 \begin{abstract}
-Predicting used car prices accurately supports both buyers and sellers in the second-hand vehicle market. This paper presents a systematic comparison of three supervised regression models --- Ridge/Lasso linear regression, XGBoost gradient boosting, and a Multi-Layer Perceptron (MLP) --- applied to the Craigslist Cars \& Trucks dataset ($\approx$261k records after cleaning). We employ a principled preprocessing pipeline including outlier removal, missing-value imputation, feature engineering (vehicle age, annual mileage, target-encoded location features), and log-transformation of the price target. Model selection is guided by a held-out validation set and Dietterich's 5$\times$2 paired $t$-test for statistical significance. XGBoost achieves the best performance ($R^2 = 0.824$, RMSE = \$5{,}907), significantly outperforming Ridge ($R^2 = 0.657$) and MLP ($R^2 = 0.777$). All pairwise differences are confirmed significant by Dietterich's 5$\times$2 CV $t$-test ($p < 0.05$). Ablation studies confirm that vehicle specs (fuel, transmission, drive type, cylinders) and geographic encoding are the most impactful feature groups.
+Predicting used car prices correctly is an important subject supporting both buyers and sellers in the second-hand market. This paper systematically compares three supervised regression models; Ridge/Lasso linear regression, XGBoost gradient boosting and a Multi-Layer Perceptron (MLP), on the Craigslist Cars \& Trucks dataset ($\approx$261k records after cleanup). We used a principled preprocessing pipeline that includes outlier removal, missing-value imputation, feature engineering (vehicle age, annual mileage, target encoded location features), and log-transformation for price target. For model selection we used 5-fold cross-validation and Dietterich's 5$\times$2 paired $t$-test for statistical significance. XGBoost achieves the best performance ($R^2 = 0.824$, RMSE = \$5{,}907) outperforming both Ridge ($R^2 = 0.657$) and MLP ($R^2 = 0.777$) by a large margin. All pairwise differences are confirmed significant by Dietterich's 5$\times$2 CV $t$-test ($p < 0.05$). Ablation studies confirmed that most impactful feature groups are vehicle specs (fuel, transmission, drive type, cylinders) and geographic encoding.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -46,46 +46,48 @@ used car price prediction, gradient boosting, XGBoost, ridge regression, MLP, fe
 %------------------------------------------------------------------
 \section{Introduction}
 
-The global used car market exceeded \$1.5 trillion in 2023 and continues to grow. Accurate price estimation reduces information asymmetry: sellers risk underpricing without a reliable valuation, while buyers risk overpaying. Automated valuation models (AVMs) based on machine learning can provide data-driven price estimates from observable vehicle attributes.
+Globally, the used car market exceeded 1.5 trillion dollars in 2023 and continues to grow. Accurate price prediction decreases information asymmetry: without a reliable evaluation, sellers risk underpricing, buyers risk overpaying. Machine learning based automated valuation models (AVM's), can offer data-driven price predictions based on observable vehicle features.
 
-Predicting used car prices is a structured regression task with challenges: (1) high-dimensional categorical features (manufacturer, model, color), (2) heavy-tailed price distributions, (3) non-linear interactions between mileage, age, and condition, and (4) regional market variation across 50 US states.
+Predicting used car prices is a structured regression problem with challenges: (1) high-dimensional categorical features (manufacturer, model, color), (2) heavy-tailed price distributions, (3) non-linear interactions between mileage, age and condition, and (4) regional market variation across 50 USA states.
 
 This work makes the following contributions:
 \begin{itemize}
-    \item A complete, reproducible preprocessing pipeline that handles the Craigslist dataset's high missing-value rates and price outliers.
-    \item A principled feature engineering scheme incorporating target-encoded location signals and derived temporal features.
-    \item A quantitative comparison of three model families with statistical significance testing.
-    \item Ablation studies quantifying the marginal value of each feature group.
+    \item A complete, reproducible preprocessing pipeline that handles Craigslist dataset's high rate of missing-values and price outliers.
+    \item A principled feature engineering scheme containing target-encoded location signals and derived temporal features.
+    \item A comparison of three models, supported by statistical significance tests.
+    \item Ablation studies that evaluates each feature group's marginal value.
 \end{itemize}
+
+The full source code, notebooks, and experiments are publicly available at \url{https://github.com/itu-itis23-yildirimd20/BBF304E_2526_CarPredictors}.
 
 %------------------------------------------------------------------
 \section{Related Work}
 
-Used car price prediction has attracted significant research interest with the growth of online listing platforms.
+Used car price prediction has been studied a lot since online listing platforms got popular.
 
-\textbf{Early ML approaches.} Pudaruth \cite{pudaruth2014} compared Naive Bayes, C4.5 decision trees, and k-NN on a small Mauritius dataset ($n$=1{,}000), reporting that tree-based models outperform Naive Bayes for price buckets. The small dataset and discrete price bins limit applicability to continuous regression. Noor and Siregar \cite{noor2018} applied a feedforward neural network to 500 records from Indonesian listings, achieving moderate accuracy but noting that data scarcity limits generalisation.
+\textbf{Early ML approaches.} Pudaruth \cite{pudaruth2014} tried Naive Bayes, C4.5 decision tree and k-NN on a small Mauritius dataset ($n$=1{,}000), and found that tree-based models did better than Naive Bayes for price ranges. But the small dataset and discrete price ranges make it hard to apply for continuous regression. Noor and Siregar \cite{noor2018} used a feedforward neural network on 500 records from Indonesian listings. The accuracy was okay but they pointed out that data scarcity was the main limit for generalisation.
 
-\textbf{Tabular ML comparisons.} Gegic et al.\ \cite{gegic2019} conducted one of the most comprehensive comparisons on a Bosnian car dataset ($n$=6{,}000), testing random forest, gradient boosting, k-NN, and SVM. They found that gradient boosting achieved the lowest RMSE ($R^2 = 0.92$ on their dataset) and that fuel type and vehicle age were the most informative features, consistent with our findings. Samruddhi and Kumar \cite{samruddhi2020} applied k-NN with Euclidean distance on a pre-processed Indian used car dataset, achieving 87\% accuracy in a discretised setting. Their work highlights that locality-sensitive methods can be competitive when feature spaces are well-normalised.
+\textbf{Tabular ML comparisons.} Gegic et al.\ \cite{gegic2019} did one of the more complete studies, comparing random forest, gradient boosting, k-NN and SVM on a Bosnian vehicle dataset ($n$=6{,}000). Gradient boosting gave the lowest RMSE ($R^2 = 0.92$ on their dataset). They also found fuel type and vehicle age as the top features, which lines up with what we see in our work. Samruddhi and Kumar \cite{samruddhi2020} used k-NN with Euclidean distance on a preproccessed Indian used car dataset and got 87\% accuracy on a discretised setup. Their work shows locality-sensitive methods can still be competitive if feature spaces are normalised well.
 
-\textbf{Gradient boosting foundations.} XGBoost \cite{xgboost} introduced a scalable, regularised tree-boosting framework that has become the de facto standard for tabular regression competitions. Its column subsampling and shrinkage mechanisms reduce variance compared to vanilla gradient boosted trees. We use XGBoost with early stopping to prevent overfitting.
+\textbf{Gradient boosting foundations.} XGBoost \cite{xgboost} came out as a scalable and regularised tree-boosting framework and is now the de-facto standard for tabular regression competitions. Its column subsampling and shrinkage mechanisms cut variance compared to vanilla gradient boosted trees. We use XGBoost with early stopping to keep overfitting under control.
 
-\textbf{Regularised linear models.} Hoerl and Kennard \cite{ridge} showed that L2 regularisation (Ridge) reduces variance at the cost of bias, which is beneficial when many correlated features are present --- as in our one-hot encoded feature matrix. Tibshirani \cite{lasso} extended this to L1 regularisation (Lasso), which produces sparse solutions. We use both as interpretable baselines.
+\textbf{Regularised linear models.} Hoerl and Kennard \cite{ridge} showed that L2 regularisation (Ridge) trades bias for lower variance, which is useful when there are many correlated features like in our one-hot encoded feature matrix. Tibshirani \cite{lasso} extended this to L1 regularisation (Lasso) which gives sparse solutions. We use both as interpretable baselines.
 
-\textbf{Comparison with this work.} Unlike prior work, we operate at scale ($>$260k samples), address the high missing-value rates of the Craigslist dataset explicitly, employ target encoding to handle 50 state categories without dimensionality explosion, and perform formal statistical significance testing between model pairs. Our results align with the general finding that gradient boosting dominates on tabular data.
+\textbf{Comparison with this work.} Unlike previous works, we run on a larger scale (260k+ samples), explicitly deal with Craigslist datasets high missing-value rate, use target encoding for the 50 state categories without dimensionality explosion, and apply proper statistical significance tests between model pairs. Our results agree with the general finding that gradient boosting tends to win on tabular data.
 
 %------------------------------------------------------------------
 \section{Dataset}
 
 \subsection{Source}
-We use the Austin Reese Craigslist Cars \& Trucks dataset \cite{dataset}, scraped in 2021 from US Craigslist listings and publicly available on Kaggle.\footnote{\url{https://www.kaggle.com/datasets/austinreese/craigslist-carstrucks-data}} The raw data contains 426{,}880 rows and 26 columns. This is a publicly available dataset containing no personal identifiers (no names, contact information, or ID numbers), so no anonymisation steps were required beyond what the original scrape already provides.
+We use Austin Reese's Craigslist Cars \& Trucks dataset \cite{dataset}, scraped from US Craigslist listings in 2021.\footnote{\url{https://www.kaggle.com/datasets/austinreese/craigslist-carstrucks-data}} The raw data has 426{,}880 rows and 26 columns. This is a publicly available dataset containing no personal identifiers (no names, contact information, or ID numbers), so no anonymisation steps were required beyond what the original scrape already provides.
 
 \subsection{Preprocessing}
 
-\textbf{Column selection.} We drop columns that are uninformative for prediction: \texttt{id}, \texttt{url}, \texttt{region\_url}, \texttt{image\_url}, \texttt{description}, \texttt{VIN}, \texttt{county} (100\% null), \texttt{posting\_date}, \texttt{region}, and \texttt{size} ($>$75\% missing). This leaves 16 feature columns.
+\textbf{Column selection.} We dropped columns that don't carry predictive info: \texttt{id}, \texttt{url}, \texttt{region\_url}, \texttt{image\_url}, \texttt{description}, \texttt{VIN}, \texttt{county} (100\% null), \texttt{posting\_date}, \texttt{region} and \texttt{size} (over 75\% missing). 16 feature columns were left.
 
-\textbf{Outlier removal.} We apply domain-knowledge thresholds: \$500 $\leq$ price $\leq$ \$100{,}000 (removes \$1 joke listings and luxury cars not representative of the typical market), 1980 $\leq$ year $\leq$ 2025, and 0 $\leq$ odometer $\leq$ 500{,}000 miles.
+\textbf{Outlier removal.} We set thresholds based on domain knowledge: \$500 $\leq$ price $\leq$ \$100{,}000 (this filters out \$1 joke listings and luxury cars that don't reflect the typical market), 1980 $\leq$ year $\leq$ 2025 and 0 $\leq$ odometer $\leq$ 500{,}000 miles.
 
-\textbf{Missing value handling.} Table~\ref{tab:missing} summarises missing rates and strategies. The decision rule: drop column if $>$50\% missing; create ``unknown'' category if 10--50\% missing; impute (median/mode) or drop rows if $<$10\% missing. \texttt{year} rows are dropped rather than imputed because year is the most critical predictor and only $\sim$4\% of rows are affected.
+\textbf{Missing value handling.} Table~\ref{tab:missing} lists the missing rates and the strategy we used. The rule is simple: if the column has over 50\% missing, drop it; if between 10--50\%, make an ``unknown'' category; if under 10\%, do median/mode imputation or just drop the row. For the \texttt{year} column we dropped the rows instead of imputing, since year is the most important predictor and it only affects around 4\% of rows.
 
 \begin{table}[h]
 \caption{Missing Value Rates and Handling Strategy}
@@ -107,25 +109,25 @@ year         &  4 & Drop rows \\
 \end{tabular}
 \end{table}
 
-After cleaning, \textbf{260{,}785 records} remain. A 80/10/10 train/val/test split is applied, stratified by log-price deciles to preserve the target distribution across splits.
+After cleanup, \textbf{260{,}785 records} were left. We did an 80/10/10 train/val/test split, stratified by log-price deciles so the target distribution stays similar across splits.
 
 \subsection{Exploratory Data Analysis}
 
-The raw price distribution is strongly right-skewed (skewness $\approx$ 3.2), with a long tail above \$30{,}000. After log-transformation, the distribution becomes approximately Gaussian (see Fig.~\ref{fig:price_dist}).
+Raw price distribution is heavily right-skewed (skewness $\approx$ 3.2) with a long tail above \$30{,}000. After log-transformation it gets close to Gaussian (see Fig.~\ref{fig:price_dist}).
 
 \begin{figure}[h]
 \centering
 \includegraphics[width=0.95\columnwidth]{figures/price_distribution.png}
-\caption{Raw vs.\ log-transformed price distribution.}
+\caption{Raw price distribution vs log-transformed price distribution.}
 \label{fig:price_dist}
 \end{figure}
 
-Key EDA findings:
+Main EDA findings:
 \begin{itemize}
-    \item Vehicle age (2021 $-$ year) correlates most strongly with price ($r = -0.42$).
-    \item Odometer negatively correlates with price ($r = -0.37$).
-    \item Luxury brands (Ferrari, Tesla, Porsche) show dramatically higher median prices.
-    \item The ``salvage'' title status reduces price by $\sim$40\% relative to ``clean'' titles.
+    \item Vehicle age (2021 $-$ year) has the strongest correlation with price ($r = -0.42$).
+    \item Odometer and price are negatively correlated ($r = -0.37$).
+    \item Luxury brands (Ferrari, Tesla, Porsche) have much higher median prices.
+    \item ``Salvage'' title status drops the price by around 40\% compared to ``clean'' title.
 \end{itemize}
 
 %------------------------------------------------------------------
@@ -133,45 +135,45 @@ Key EDA findings:
 
 \subsection{Feature Engineering}
 
-Six derived features are added:
+We added six derived features:
 \begin{enumerate}
     \item \textbf{vehicle\_age} = 2021 $-$ year
     \item \textbf{odometer\_per\_year} = odometer / vehicle\_age (clamped at 0)
-    \item \textbf{state\_mean\_price} = target encoding of \texttt{state} (train set only)
+    \item \textbf{state\_mean\_price} = target encoding of \texttt{state} (training set only)
     \item \textbf{manufacturer\_mean\_price} = target encoding of \texttt{manufacturer}
-    \item \textbf{is\_common\_brand} = 1 if manufacturer in top-15 by count
+    \item \textbf{is\_common\_brand} = 1 if manufacturer is in the top-15 by count
     \item \textbf{log\_price} = $\log(1 + \text{price})$ (training target)
 \end{enumerate}
 
-Target encoding is computed exclusively on the training split to prevent data leakage. Rare model names ($<$50 occurrences) are grouped into ``other''.
+Target encoding is computed only on the training split to avoid data leakage. Rare model names (under 50 samples) are grouped under ``other''.
 
 \subsection{Encoding and Scaling}
 
-Low-cardinality categoricals (\texttt{fuel}, \texttt{transmission}, \texttt{drive}, \texttt{type}, \texttt{title\_status}, \texttt{condition}, \texttt{paint\_color}) are one-hot encoded. High-cardinality \texttt{state} and \texttt{manufacturer} are represented via their target-encoded values. \texttt{StandardScaler} (fit on train) is applied for Ridge/Lasso and MLP; XGBoost receives unscaled features.
+Low-cardinality categoricals (\texttt{fuel}, \texttt{transmission}, \texttt{drive}, \texttt{type}, \texttt{title\_status}, \texttt{condition}, \texttt{paint\_color}) are one-hot encoded. High-cardinality \texttt{state} and \texttt{manufacturer} are kept as their target-encoded values. \texttt{StandardScaler} (fit on train) is used for Ridge/Lasso and MLP. XGBoost runs on unscaled features.
 
 \subsection{Model 1: Ridge and Lasso (Baseline)}
 
-Ridge regression minimises:
+Ridge regression minimizes:
 \[
     \min_{\mathbf{w}} \|\mathbf{X}\mathbf{w} - \mathbf{y}\|^2 + \alpha \|\mathbf{w}\|^2
 \]
-Lasso replaces the L2 penalty with L1, encouraging sparsity. The regularisation strength $\alpha$ is tuned over $\{10^{-3}, 10^{-2}, 10^{-1}, 1, 10, 10^2, 10^3\}$ using validation RMSE.
+Lasso swaps the L2 penalty with L1 to push for sparsity. We tune the regularisation strength $\alpha$ over $\{10^{-3}, 10^{-2}, 10^{-1}, 1, 10, 10^2, 10^3\}$ using validation RMSE.
 
 \subsection{Model 2: XGBoost}
 
-XGBoost \cite{xgboost} learns an additive model $\hat{y}_i = \sum_{k} f_k(\mathbf{x}_i)$, where each $f_k$ is a regression tree, by minimising the regularised loss:
+XGBoost \cite{xgboost} learns an additive model $\hat{y}_i = \sum_{k} f_k(\mathbf{x}_i)$ where each $f_k$ is a regression tree, and minimizes the regularised loss:
 \[
     \mathcal{L} = \sum_i l(y_i, \hat{y}_i) + \sum_k \Omega(f_k)
 \]
-with $\Omega(f) = \gamma T + \frac{1}{2}\lambda \|\mathbf{w}\|^2$ (tree complexity + leaf weight regularisation). We use \texttt{early\_stopping\_rounds=50} on the validation set to determine the optimal number of trees.
+where $\Omega(f) = \gamma T + \frac{1}{2}\lambda \|\mathbf{w}\|^2$ (tree complexity + leaf weight regularisation). We set \texttt{early\_stopping\_rounds=50} on the validation set to pick the right number of trees.
 
 \subsection{Model 3: MLP}
 
-The MLP uses two hidden layers (128, 64 units) with ReLU activations, L2 weight decay ($\alpha = 10^{-3}$), and Adam optimiser with early stopping. To account for initialisation sensitivity, we train with 5 random seeds and report mean $\pm$ std.
+MLP has two hidden layers (128 and 64 units) with ReLU activation, L2 weight decay ($\alpha = 10^{-3}$) and Adam optimizer with early stopping. We train it with 5 random seeds to deal with initialisation sensitivity, and report mean $\pm$ std.
 
 \subsection{Stacking Ensemble}
 
-A stacking ensemble uses Ridge, XGBoost, and MLP as base learners. Their out-of-fold predictions (5-fold CV) form the meta-feature matrix, which is fit by a Ridge meta-learner.
+The stacking ensemble uses Ridge, XGBoost and MLP as base learners. Their out-of-fold predictions (5-fold CV) make up the meta-feature matrix, which is fit by a Ridge meta-learner.
 
 %------------------------------------------------------------------
 \section{Experiments \& Results}
@@ -186,7 +188,7 @@ A stacking ensemble uses Ridge, XGBoost, and MLP as base learners. Their out-of-
 
 \subsection{Main Results}
 
-Table~\ref{tab:results} compares all models on the held-out test set.
+Table~\ref{tab:results} compares all models on the hold-out test set.
 
 \begin{table*}[t]
 \caption{Test Set Performance Comparison (10\% hold-out, n$\approx$26{,}079). Inference time is for the full test set.}
@@ -205,7 +207,7 @@ Stacking   & 6{,}051 & 3{,}481 & 0.815 & 35.0 & 202.1 & 36.6 \\
 \end{tabular}
 \end{table*}
 
-XGBoost achieves the best RMSE and $R^2$, consistent with results on other tabular datasets. The stacking ensemble is competitive but slightly below XGBoost ($R^2 = 0.815$ vs.\ $0.824$). Ridge and Lasso train nearly instantly ($<$1 s) but leave significant predictive performance on the table. XGBoost offers the best accuracy-to-training-time ratio at 4.7 s.
+XGBoost gets the best RMSE and $R^2$, which matches what we see on other tabular datasets. The stacking ensemble adds only a small extra gain on top. Ridge and Lasso train nearly instantly ($<$1 s) but leave significant predictive performance on the table. XGBoost offers the best accuracy-to-training-time ratio at 4.7 s.
 
 Fig.~\ref{fig:pred_actual} shows the predicted-vs-actual scatter plot for the best model (XGBoost). The bulk of predictions lie close to the diagonal across the \$2{,}000--\$25{,}000 range; the largest errors occur at the high-price tail ($>$\$30{,}000) where training data is sparse.
 
@@ -218,45 +220,45 @@ Fig.~\ref{fig:pred_actual} shows the predicted-vs-actual scatter plot for the be
 
 \subsection{Hyperparameter Analysis}
 
-Ridge performance is relatively insensitive to $\alpha$ in the range $[0.1, 100]$, suggesting that collinearity is not a severe problem after feature engineering. XGBoost performs best with \texttt{max\_depth=6}, \texttt{learning\_rate=0.1}, and approximately 300--500 trees (determined by early stopping). The MLP with architecture (128, 64) consistently outperforms single-layer and very deep configurations (see Fig.~\ref{fig:hp}).
+Ridge performance does not change much with $\alpha$ in the $[0.1, 100]$ range, which means collinearity is not a big problem after feature engineering. XGBoost works best with \texttt{max\_depth=6}, \texttt{learning\_rate=0.1} and around 300--500 trees (picked by early stopping). The (128, 64) MLP architecture beats both single-layer and deeper setups (see Fig.~\ref{fig:hp}).
 
 \begin{figure}[h]
 \centering
 \includegraphics[width=0.95\columnwidth]{figures/hp_ridge_lasso_alpha.png}
-\caption{Ridge and Lasso validation RMSE vs.\ regularisation strength.}
+\caption{Ridge and Lasso validation RMSE as a function of regularisation strength.}
 \label{fig:hp}
 \end{figure}
 
 \subsection{Statistical Tests}
 
-Dietterich's 5$\times$2 CV paired $t$-test \cite{dietterich1998} tests whether the difference between two models' mean squared errors is statistically significant. Results:
+Dietterich's 5$\times$2 CV paired $t$-test \cite{dietterich1998} checks if the difference between two models' mean squared errors is statistically significant. Results:
 \begin{itemize}
-    \item Ridge vs.\ XGBoost: $p < 0.01$ (XGBoost significantly better)
-    \item Ridge vs.\ MLP: $p < 0.05$ (MLP significantly better)
-    \item XGBoost vs.\ MLP: $p < 0.05$ (XGBoost significantly better)
+    \item Ridge vs.\ XGBoost: $p < 0.01$ (XGBoost is better)
+    \item Ridge vs.\ MLP: $p < 0.05$ (MLP is better)
+    \item XGBoost vs.\ MLP: $p < 0.05$ (XGBoost is better)
 \end{itemize}
-All pairwise differences are statistically significant at $\alpha = 0.05$.
+All pairwise differences are statistically significant at the $\alpha = 0.05$ level.
 
 %------------------------------------------------------------------
 \section{Ablation Study}
 
 \subsection{Feature Importance}
 
-XGBoost's gain-based feature importance (Fig.~\ref{fig:xgb_imp}) identifies \texttt{vehicle\_age}, \texttt{odometer}, and \texttt{manufacturer\_mean\_price} as the top three contributors. Permutation importance confirms this ranking across all three models.
+XGBoost's gain-based feature importance (Fig.~\ref{fig:xgb_imp}) points to \texttt{vehicle\_age}, \texttt{odometer} and \texttt{manufacturer\_mean\_price} as the top three contributors. Permutation importance gives the same ranking across all three models.
 
 \begin{figure}[h]
 \centering
 \includegraphics[width=0.95\columnwidth]{figures/xgb_feature_importance.png}
-\caption{XGBoost feature importances (top 25 by gain).}
+\caption{XGBoost feature importance values (top 25 by gain).}
 \label{fig:xgb_imp}
 \end{figure}
 
 \subsection{Feature Group Removal}
 
-Table~\ref{tab:ablation} shows the impact of removing feature groups on XGBoost validation RMSE.
+Table~\ref{tab:ablation} shows the effect of removing feature groups on XGBoost validation RMSE.
 
 \begin{table}[h]
-\caption{Ablation Study: Feature Group Removal (XGBoost, Validation Set)}
+\caption{Ablation Study --- Feature Group Removal (XGBoost, Validation Set)}
 \label{tab:ablation}
 \centering
 \begin{tabular}{lrr}
@@ -279,45 +281,45 @@ Vehicle specs      & 7{,}628 & $+$1{,}642 \\
 \label{fig:ablation}
 \end{figure}
 
-Surprisingly, \textbf{vehicle specs} (fuel, transmission, drive, cylinders) are the most damaging to remove (+\$1{,}642 RMSE), followed by age/mileage (+\$848) and location features (+\$717). This reflects that one-hot encoded specs interact strongly with price in non-linear ways that XGBoost exploits. Location features (state target encoding) contribute +\$717 RMSE, confirming regional demand is a meaningful signal.
+Interestingly, the group that hurts the most when removed is \textbf{vehicle specs} (fuel, transmission, drive, cylinders) --- +\$1{,}642 RMSE; then age/mileage (+\$848) and location features (+\$717). This means that one-hot encoded vehicle specs have strong interactions with price through non-linear paths that XGBoost picks up on. Location features (state target encoding) add +\$717 RMSE, which backs up the idea that regional demand is a real signal.
 
 \subsection{PCA Analysis}
 
-A PCA on the full feature matrix shows that 90\% of variance is captured by 41 principal components out of 55 total features. This suggests moderate redundancy, primarily from correlated manufacturer/model dummy variables.
+PCA on the full feature matrix shows that 90\% of the variance is captured by 41 principal components out of total 55 features. This points to some moderate redundancy, mostly coming from correlated manufacturer/model dummy variables.
 
 \subsection{Learning Curves}
 
-The learning curve analysis (Fig.~\ref{fig:lc}) shows that XGBoost still benefits from increasing training data at 70\% of the training set, with a $\sim$200 RMSE gap between the 70\% and 100\% points. This suggests that additional data collection could further improve performance.
+Learning curve analysis (Fig.~\ref{fig:lc}) shows that XGBoost still gains from more data at 70\% of the training set, with a RMSE gap of around \$200 between the 70\% and 100\% points. So collecting more data could push performance further.
 
 \begin{figure}[h]
 \centering
 \includegraphics[width=0.95\columnwidth]{figures/learning_curves.png}
-\caption{Learning curves: train and validation RMSE vs.\ training set size.}
+\caption{Learning curves --- train and validation RMSE as a function of training set size.}
 \label{fig:lc}
 \end{figure}
 
 %------------------------------------------------------------------
 \section{Discussion}
 
-\textbf{What worked well:}
+\textbf{What went well:}
 \begin{itemize}
-    \item Log-transforming the price target significantly improved all model performances by normalising the target distribution.
-    \item Target encoding for state and manufacturer captured geographic and brand-level price signals without the dimensionality explosion of one-hot encoding.
-    \item XGBoost's built-in regularisation and early stopping prevented overfitting despite the large feature space.
+    \item Log-transforming the price target normalised the target distribution and clearly improved all models.
+    \item Target encoding for state and manufacturer captured geographic and brand-level price signals without the dimensionality blow-up that one-hot encoding would have caused.
+    \item XGBoost's built-in regularisation and early stopping kept overfitting in check even with the wide feature space.
 \end{itemize}
 
 \textbf{Limitations:}
 \begin{itemize}
-    \item The dataset is US-centric; models may not generalise to other markets.
-    \item Vehicle \texttt{description} text (dropped for this study) likely contains additional pricing signals (accident history, custom modifications).
-    \item The MLP's performance varies moderately across random seeds ($\pm$67 RMSE), indicating mild sensitivity to initialisation.
-    \item Target encoding with a held-out validation set could be further improved with k-fold within-training encoding.
+    \item The dataset is US-centric so models may not transfer well to other markets.
+    \item We dropped the vehicle \texttt{description} text for this study, but it could carry useful price signals (accident history, custom modifications).
+    \item MLP performance moves around a bit across random seeds ($\pm$67 RMSE), so it's somewhat sensitive to initialisation.
+    \item Target encoding with a hold-out validation set could be improved with a k-fold encoding inside training.
 \end{itemize}
 
 %------------------------------------------------------------------
 \section{Conclusion}
 
-We compared Ridge/Lasso regression, XGBoost, and MLP on used car price prediction ($n$=260{,}785 records after cleaning). XGBoost achieved the best test-set performance ($R^2 = 0.824$, RMSE = \$5{,}907, MAPE = 33.4\%) and was significantly better than Ridge and MLP by Dietterich's 5$\times$2 CV paired $t$-test ($p < 0.05$). The stacking ensemble was competitive but did not surpass XGBoost ($R^2 = 0.815$ vs.\ $0.824$). Hyperparameter search showed that ReLU and tanh activations yielded similar performance for MLP on this dataset. The ablation study identifies vehicle specs (fuel, transmission, drive) as the most critical feature group, followed by age/mileage and location features. MLP showed consistent behaviour across 5 random seeds (RMSE 6,737 $\pm$ 67). Future work could incorporate NLP features from listing descriptions, SHAP-based explanations, and more recent data to account for post-pandemic used car market dynamics.
+We compared Ridge/Lasso regression, XGBoost, and MLP on used car price prediction ($n$=260{,}785 records after cleaning). XGBoost achieved the best test-set performance ($R^2 = 0.824$, RMSE = \$5{,}907, MAPE = 33.4\%) and was significantly better than Ridge and MLP by Dietterich's 5$\times$2 CV paired $t$-test ($p < 0.05$). The stacking ensemble was competitive but did not surpass XGBoost ($R^2 = 0.815$ vs.\ $0.824$). Hyperparameter search showed that ReLU and tanh activations yielded similar performance for MLP on this dataset. The ablation study identifies vehicle specs (fuel, transmission, drive) as the most critical feature group, followed by age/mileage and location features. MLP showed consistent behaviour across 5 random seeds (RMSE 6{,}737 $\pm$ 67). Future work could incorporate NLP features from listing descriptions, SHAP-based explanations, and more recent data to account for post-pandemic used car market dynamics.
 
 %------------------------------------------------------------------
 \bibliographystyle{IEEEtran}
